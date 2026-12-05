@@ -7,24 +7,29 @@ const DeleteHistory = require('../models/DeleteHistory');
 exports.createDebt = async (req, res) => {
     try {
         const { borrowerId, amount, reason, dateBorrowed } = req.body;
-        
-        const borrower = await Borrower.findById(borrowerId);
+
+        // Borrower must belong to the logged-in user
+        const borrower = await Borrower.findOne({
+            _id: borrowerId,
+            userId: req.user._id
+        });
         if (!borrower) {
             return res.status(404).json({
                 success: false,
                 message: 'Borrower not found'
             });
         }
-        
+
         const debt = new Debt({
             borrowerId,
             amount,
             reason,
-            dateBorrowed: dateBorrowed || Date.now()
+            dateBorrowed: dateBorrowed || Date.now(),
+            userId: req.user._id
         });
-        
+
         await debt.save();
-        
+
         res.status(201).json({
             success: true,
             data: debt
@@ -41,10 +46,12 @@ exports.createDebt = async (req, res) => {
 exports.getDebtsByBorrower = async (req, res) => {
     try {
         const { borrowerId } = req.params;
-        
-        const debts = await Debt.find({ borrowerId })
-            .sort({ dateBorrowed: -1 });
-            
+
+        const debts = await Debt.find({
+            borrowerId,
+            userId: req.user._id
+        }).sort({ dateBorrowed: -1 });
+
         res.json({
             success: true,
             data: debts
@@ -61,11 +68,14 @@ exports.getDebtsByBorrower = async (req, res) => {
 exports.getDebtById = async (req, res) => {
     try {
         const { id } = req.params;
-        
-        console.log('🔍 Fetching debt with ID:', id);
-        
-        const debt = await Debt.findById(id);
-        
+
+        console.log('🔍 Fetching debt with ID:', id, 'for user:', req.user._id);
+
+        const debt = await Debt.findOne({
+            _id: id,
+            userId: req.user._id
+        });
+
         if (!debt) {
             console.log('❌ Debt not found with ID:', id);
             return res.status(404).json({
@@ -73,12 +83,15 @@ exports.getDebtById = async (req, res) => {
                 message: 'Debt not found'
             });
         }
-        
-        console.log('✅ Debt found:', debt);
-        
-        const payments = await Payment.find({ debtId: id });
+
+        console.log('✅ Debt found:', debt.reason);
+
+        const payments = await Payment.find({
+            debtId: id,
+            userId: req.user._id
+        });
         const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
-        
+
         res.json({
             success: true,
             data: {
@@ -111,25 +124,28 @@ exports.updateDebtStatus = async (req, res) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
-        
-        const debt = await Debt.findById(id);
+
+        const debt = await Debt.findOne({
+            _id: id,
+            userId: req.user._id
+        });
         if (!debt) {
             return res.status(404).json({
                 success: false,
                 message: 'Debt not found'
             });
         }
-        
+
         if (!['Unpaid', 'Partial', 'Paid'].includes(status)) {
             return res.status(400).json({
                 success: false,
                 message: 'Invalid status value'
             });
         }
-        
+
         debt.status = status;
         await debt.save();
-        
+
         res.json({
             success: true,
             data: debt
@@ -143,16 +159,19 @@ exports.updateDebtStatus = async (req, res) => {
 };
 
 // ============================================
-// EDIT DEBT - NEW!
+// EDIT DEBT
 // ============================================
 exports.editDebt = async (req, res) => {
     try {
         const { id } = req.params;
         const { amount, reason, dateBorrowed } = req.body;
-        
-        console.log('✏️ Editing debt with ID:', id);
-        
-        const debt = await Debt.findById(id);
+
+        console.log('✏️ Editing debt with ID:', id, 'for user:', req.user._id);
+
+        const debt = await Debt.findOne({
+            _id: id,
+            userId: req.user._id
+        });
         if (!debt) {
             console.log('❌ Debt not found');
             return res.status(404).json({
@@ -160,7 +179,7 @@ exports.editDebt = async (req, res) => {
                 message: 'Debt not found'
             });
         }
-        
+
         // Update fields (only if provided)
         if (amount !== undefined && amount !== null) {
             if (amount <= 0) {
@@ -171,19 +190,22 @@ exports.editDebt = async (req, res) => {
             }
             debt.amount = amount;
         }
-        
+
         if (reason) {
             debt.reason = reason.trim();
         }
-        
+
         if (dateBorrowed) {
             debt.dateBorrowed = dateBorrowed;
         }
-        
-        // Update status based on new amount vs payments
-        const payments = await Payment.find({ debtId: debt._id });
+
+        // Recompute status based on new amount vs payments
+        const payments = await Payment.find({
+            debtId: debt._id,
+            userId: req.user._id
+        });
         const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
-        
+
         if (totalPaid >= debt.amount) {
             debt.status = 'Paid';
         } else if (totalPaid > 0) {
@@ -191,11 +213,11 @@ exports.editDebt = async (req, res) => {
         } else {
             debt.status = 'Unpaid';
         }
-        
+
         await debt.save();
-        
+
         console.log('✅ Debt updated successfully');
-        
+
         res.json({
             success: true,
             data: debt,
@@ -211,15 +233,18 @@ exports.editDebt = async (req, res) => {
 };
 
 // ============================================
-// DELETE DEBT WITH HISTORY - UPDATED!
+// DELETE DEBT WITH HISTORY
 // ============================================
 exports.deleteDebt = async (req, res) => {
     try {
         const { id } = req.params;
-        
-        console.log('🗑️ Deleting debt with ID:', id);
-        
-        const debt = await Debt.findById(id);
+
+        console.log('🗑️ Deleting debt with ID:', id, 'for user:', req.user._id);
+
+        const debt = await Debt.findOne({
+            _id: id,
+            userId: req.user._id
+        });
         if (!debt) {
             console.log('❌ Debt not found');
             return res.status(404).json({
@@ -227,12 +252,16 @@ exports.deleteDebt = async (req, res) => {
                 message: 'Debt not found'
             });
         }
-        
-        // Get borrower info for history
-        const borrower = await Borrower.findById(debt.borrowerId);
-        
-        // Save to delete history BEFORE deleting
+
+        // Borrower must also belong to the user
+        const borrower = await Borrower.findOne({
+            _id: debt.borrowerId,
+            userId: req.user._id
+        });
+
+        // Save to delete history BEFORE deleting, tagged with userId
         const history = new DeleteHistory({
+            userId: req.user._id,
             debtId: debt._id,
             borrowerId: debt.borrowerId,
             borrowerName: borrower ? borrower.name : 'Unknown',
@@ -244,15 +273,18 @@ exports.deleteDebt = async (req, res) => {
         });
         await history.save();
         console.log('📜 Delete history saved');
-        
-        // Delete all payments associated with this debt
-        const paymentResult = await Payment.deleteMany({ debtId: id });
+
+        // Delete all payments for this debt (scoped to user)
+        const paymentResult = await Payment.deleteMany({
+            debtId: id,
+            userId: req.user._id
+        });
         console.log(`💸 Deleted ${paymentResult.deletedCount} payments`);
-        
+
         // Delete the debt
         await debt.deleteOne();
         console.log('✅ Debt deleted successfully');
-        
+
         res.json({
             success: true,
             message: 'Debt and associated payments deleted successfully',
@@ -268,21 +300,22 @@ exports.deleteDebt = async (req, res) => {
 };
 
 // ============================================
-// GET DELETE HISTORY - NEW!
+// GET DELETE HISTORY
 // ============================================
 exports.getDeleteHistory = async (req, res) => {
     try {
         const { borrowerId } = req.params;
-        
-        let query = {};
+
+        // Always scope by user; optionally narrow to a borrower
+        const query = { userId: req.user._id };
         if (borrowerId) {
             query.borrowerId = borrowerId;
         }
-        
+
         const history = await DeleteHistory.find(query)
             .sort({ deletedAt: -1 })
             .limit(100);
-        
+
         res.json({
             success: true,
             data: history,
@@ -298,41 +331,51 @@ exports.getDeleteHistory = async (req, res) => {
 };
 
 // ============================================
-// RESTORE DEBT FROM HISTORY - NEW!
+// RESTORE DEBT FROM HISTORY
 // ============================================
 exports.restoreDebt = async (req, res) => {
     try {
         const { historyId } = req.params;
-        
-        console.log('🔄 Restoring debt from history ID:', historyId);
-        
-        const history = await DeleteHistory.findById(historyId);
+
+        console.log('🔄 Restoring debt from history ID:', historyId, 'for user:', req.user._id);
+
+        // History record must belong to the user
+        const history = await DeleteHistory.findOne({
+            _id: historyId,
+            userId: req.user._id
+        });
         if (!history) {
             return res.status(404).json({
                 success: false,
                 message: 'History record not found'
             });
         }
-        
-        // Check if borrower still exists
-        const borrower = await Borrower.findById(history.borrowerId);
+
+        // Borrower must still exist AND belong to user
+        const borrower = await Borrower.findOne({
+            _id: history.borrowerId,
+            userId: req.user._id
+        });
         if (!borrower) {
             return res.status(404).json({
                 success: false,
                 message: 'Borrower no longer exists. Cannot restore debt.'
             });
         }
-        
-        // Check if debt already exists
-        const existingDebt = await Debt.findById(history.debtId);
+
+        // Don't restore if debt already exists (and belongs to user)
+        const existingDebt = await Debt.findOne({
+            _id: history.debtId,
+            userId: req.user._id
+        });
         if (existingDebt) {
             return res.status(400).json({
                 success: false,
                 message: 'Debt already exists. Cannot restore.'
             });
         }
-        
-        // Create new debt from history
+
+        // Recreate the debt from the history snapshot
         const newDebt = new Debt({
             _id: history.debtId,
             borrowerId: history.borrowerId,
@@ -340,17 +383,18 @@ exports.restoreDebt = async (req, res) => {
             reason: history.reason,
             dateBorrowed: history.dateBorrowed,
             status: history.status || 'Unpaid',
+            userId: req.user._id,
             isDeleted: false
         });
-        
+
         await newDebt.save();
         console.log('✅ Debt restored successfully');
-        
+
         // Mark history as restored
         history.restored = true;
         history.restoredAt = new Date();
         await history.save();
-        
+
         res.json({
             success: true,
             data: newDebt,
