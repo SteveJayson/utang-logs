@@ -2,7 +2,7 @@
 // UTANG LOGS - Complete Application
 // ========================================
 
-const API_URL = 'https://utang-logs.onrender.com/api';
+const API_URL = '/api';
 let currentBorrowerId = null;
 
 // ========================================

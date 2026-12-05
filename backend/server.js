@@ -14,8 +14,6 @@ app.use(cors({
     origin: [
         'http://localhost:5000',
         'http://localhost:8000',
-        'https://utang-logs-frontend.onrender.com',
-        'https://utang-logs.onrender.com',
         'https://utanglogs.wuaze.com',
         'http://utanglogs.wuaze.com'
     ],
