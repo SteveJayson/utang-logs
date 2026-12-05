@@ -1,6 +1,12 @@
 const mongoose = require('mongoose');
 
 const borrowerSchema = new mongoose.Schema({
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: [true, 'User ID is required'],
+        index: true
+    },
     name: {
         type: String,
         required: [true, 'Borrower name is required'],
