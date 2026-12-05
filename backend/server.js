@@ -28,18 +28,25 @@ app.use(express.urlencoded({ extended: true }));
 const Debt = require('./models/Debt');
 const Payment = require('./models/Payment');
 const Borrower = require('./models/Borrower');
+const User = require('./models/User');
+
+// ============================================
+// IMPORT AUTH MIDDLEWARE
+// ============================================
+const { protect } = require('./middleware/auth');
 
 // ============================================
 // DIRECT ROUTE FOR DEBT DETAILS - MUST BE BEFORE OTHER ROUTES!
+// Now protected: only the owner can view their own debt.
 // ============================================
-app.get('/api/debts/:id', async (req, res) => {
+app.get('/api/debts/:id', protect, async (req, res) => {
     try {
         const debtId = req.params.id;
-        console.log('🔍 DIRECT ROUTE: Looking for debt with ID:', debtId);
-        
-        // Find the debt
-        const debt = await Debt.findById(debtId);
-        
+        console.log('🔍 DIRECT ROUTE: Looking for debt with ID:', debtId, 'for user:', req.user._id);
+
+        // Find the debt — scoped to the logged-in user
+        const debt = await Debt.findOne({ _id: debtId, userId: req.user._id });
+
         if (!debt) {
             console.log('❌ DIRECT ROUTE: Debt not found with ID:', debtId);
             return res.status(404).json({
@@ -47,13 +54,13 @@ app.get('/api/debts/:id', async (req, res) => {
                 message: 'Debt not found'
             });
         }
-        
+
         console.log('✅ DIRECT ROUTE: Debt found:', debt.reason);
-        
-        // Get payments
-        const payments = await Payment.find({ debtId: debt._id });
+
+        // Get payments (scoped to the same user)
+        const payments = await Payment.find({ debtId: debt._id, userId: req.user._id });
         const totalPaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
-        
+
         res.json({
             success: true,
             data: {
@@ -81,12 +88,15 @@ app.get('/api/debts/:id', async (req, res) => {
     }
 });
 
-
-// Routes
-const borrowerRoutes = require('./routes/borrowers');  // ← Make sure this is './routes/borrowers' (not 'routers')
+// ============================================
+// ROUTES
+// ============================================
+const authRoutes = require('./routes/auth');
+const borrowerRoutes = require('./routes/borrowers');
 const debtRoutes = require('./routes/debts');
 const paymentRoutes = require('./routes/payments');
 
+app.use('/api/auth', authRoutes);
 app.use('/api/borrowers', borrowerRoutes);
 app.use('/api/debts', debtRoutes);
 app.use('/api/payments', paymentRoutes);
